@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Twitter Sentiment Analysis</title>
+  <style>
+    :root {
+      --primary: #1DA1F2;
+      --positive: #4CAF50;
+      --negative: #F44336;
+      --neutral: #9E9E9E;
+      --background: #f5f8fa;
+      --text: #14171A;
+      --card-bg: #FFFFFF;
+      --border: #E1E8ED;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, 'Open Sans', 'Helvetica Neue', sans-serif;
+    }
+
+    body {
+      background-color: var(--background);
+      color: var(--text);
+      line-height: 1.6;
+      padding: 20px;
+      max-width: 800px;
+      margin: 0 auto;
+    }
+
+    .container {
+      background-color: var(--card-bg);
+      border-radius: 16px;
+      box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
+      padding: 30px;
+      margin-top: 20px;
+    }
+
+    h1 {
+      color: var(--primary);
+      text-align: center;
+      margin-bottom: 24px;
+    }
+
+    .input-group {
+      margin-bottom: 20px;
+    }
+
+    textarea {
+      width: 100%;
+      min-height: 120px;
+      padding: 15px;
+      border: 2px solid var(--border);
+      border-radius: 8px;
+      font-size: 16px;
+      resize: vertical;
+      transition: border-color 0.3s;
+    }
+
+    textarea:focus {
+      outline: none;
+      border-color: var(--primary);
+    }
+
+    button {
+      background-color: var(--primary);
+      color: white;
+      border: none;
+      border-radius: 50px;
+      padding: 12px 24px;
+      font-size: 16px;
+      font-weight: bold;
+      cursor: pointer;
+      transition: background-color 0.3s;
+      display: block;
+      margin: 0 auto;
+    }
+
+    button:hover {
+      background-color: #1991DA;
+    }
+
+    button:disabled {
+      background-color: #AAB8C2;
+      cursor: not-allowed;
+    }
+
+    .result {
+      margin-top: 30px;
+      padding: 20px;
+      border-radius: 8px;
+      text-align: center;
+      display: none;
+    }
+
+    .result.positive {
+      background-color: rgba(76, 175, 80, 0.1);
+      border-left: 4px solid var(--positive);
+    }
+
+    .result.negative {
+      background-color: rgba(244, 67, 54, 0.1);
+      border-left: 4px solid var(--negative);
+    }
+
+    .result.neutral {
+      background-color: rgba(158, 158, 158, 0.1);
+      border-left: 4px solid var(--neutral);
+    }
+
+    .sentiment {
+      font-size: 24px;
+      font-weight: bold;
+      margin-bottom: 10px;
+      text-transform: capitalize;
+    }
+
+    .confidence {
+      color: #657786;
+      font-size: 14px;
+    }
+
+    .loading {
+      text-align: center;
+      margin: 20px 0;
+      display: none;
+    }
+
+    .spinner {
+      border: 4px solid rgba(0, 0, 0, 0.1);
+      width: 36px;
+      height: 36px;
+      border-radius: 50%;
+      border-left-color: var(--primary);
+      animation: spin 1s linear infinite;
+      margin: 0 auto 10px;
+    }
+
+    @keyframes spin {
+      0% { transform: rotate(0deg); }
+      100% { transform: rotate(360deg); }
+    }
+
+    .error {
+      color: var(--negative);
+      background-color: rgba(244, 67, 54, 0.1);
+      padding: 15px;
+      border-radius: 8px;
+      margin-top: 20px;
+      display: none;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>Twitter Sentiment Analysis</h1>
+    
+    <div class="input-group">
+      <textarea id="tweet" placeholder="Enter your text here to analyze its sentiment..."></textarea>
+    </div>
+    
+    <button id="analyze">Analyze Sentiment</button>
+    
+    <div class="loading" id="loading">
+      <div class="spinner"></div>
+      <p>Analyzing sentiment...</p>
+    </div>
+    
+    <div class="error" id="error"></div>
+    
+    <div class="result" id="result">
+      <div class="sentiment" id="sentiment"></div>
+      <div class="confidence" id="confidence"></div>
+    </div>
+  </div>
+
+  <script>
+    document.addEventListener('DOMContentLoaded', () => {
+      const analyzeBtn = document.getElementById('analyze');
+      const tweetInput = document.getElementById('tweet');
+      const resultDiv = document.getElementById('result');
+      const sentimentDiv = document.getElementById('sentiment');
+      const confidenceDiv = document.getElementById('confidence');
+      const loadingDiv = document.getElementById('loading');
+      const errorDiv = document.getElementById('error');
+
+      analyzeBtn.addEventListener('click', analyzeSentiment);
+      
+      // Allow pressing Enter to analyze (Shift+Enter for new line)
+      tweetInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' && !e.shiftKey) {
+          e.preventDefault();
+          analyzeSentiment();
+        }
+      });
+
+      async function analyzeSentiment() {
+        const text = tweetInput.value.trim();
+        
+        if (!text) {
+          showError('Please enter some text to analyze.');
+          return;
+        }
+        
+        // Show loading state
+        loadingDiv.style.display = 'block';
+        resultDiv.style.display = 'none';
+        errorDiv.style.display = 'none';
+        analyzeBtn.disabled = true;
+        
+        try {
+          const response = await fetch('/api/sentiment/analyze', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'Accept': 'application/json'
+            },
+            credentials: 'same-origin',
+            body: JSON.stringify({ text }),
+          });
+          
+          const data = await response.json();
+          
+          if (!response.ok || !data.success) {
+            const errorMsg = data.details || data.error || 'Failed to analyze sentiment';
+            throw new Error(errorMsg);
+          }
+          
+          displayResult(data.data);
+        } catch (error) {
+          console.error('Error:', error);
+          // Handle specific error cases
+          let errorMessage = 'An error occurred while analyzing the text.';
+          
+          if (error.message.includes('API key')) {
+            errorMessage = 'Authentication error: ' + error.message;
+          } else if (error.message.includes('network')) {
+            errorMessage = 'Network error: Please check your internet connection';
+          } else if (error.message) {
+            errorMessage = error.message;
+          }
+          
+          showError(errorMessage);
+        } finally {
+          loadingDiv.style.display = 'none';
+          analyzeBtn.disabled = false;
+        }
+      }
+      
+      function displayResult(data) {
+        const { sentiment, score } = data;
+        const confidence = (score * 100).toFixed(2);
+        
+        // Update UI
+        sentimentDiv.textContent = sentiment.toLowerCase();
+        confidenceDiv.textContent = `Confidence: ${confidence}%`;
+        
+        // Set appropriate styling based on sentiment
+        resultDiv.className = 'result';
+        resultDiv.classList.add(sentiment.toLowerCase());
+        
+        // Show the result
+        resultDiv.style.display = 'block';
+      }
+      
+      function showError(message) {
+        errorDiv.textContent = message;
+        errorDiv.style.display = 'block';
+        resultDiv.style.display = 'none';
+      }
+    });
+  </script>
+</body>
+</html>
